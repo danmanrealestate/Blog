@@ -3,6 +3,10 @@ name: Publish Instagram Lessons Sequentially
 on:
   workflow_dispatch:
     inputs:
+      prepare_only:
+        description: "Generate and save next lesson without posting to Instagram"
+        type: boolean
+        default: false
       lesson_number:
         description: "Optional lesson number for a one-time manual repost. Leave blank for normal sequential publishing."
         required: false
@@ -21,29 +25,45 @@ jobs:
   publish-instagram:
     runs-on: ubuntu-latest
     steps:
+      - name: Check local publishing day
+        id: day
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          DAY=$(TZ=America/New_York date +%u)
+          if [ "$EVENT" = schedule ] && [[ ! "$DAY" =~ ^(1|3|5)$ ]]; then
+            echo 'allowed=false' >> "$GITHUB_OUTPUT"
+            echo 'Skipping delayed run outside Monday, Wednesday or Friday.'
+          else
+            echo 'allowed=true' >> "$GITHUB_OUTPUT"
+          fi
       - name: Check out repository
+        if: ${{ steps.day.outputs.allowed == 'true' }}
         uses: actions/checkout@v4
 
       - name: Synchronize with latest main before selecting lesson
+        if: ${{ steps.day.outputs.allowed == 'true' }}
         run: |
           git fetch origin main
           git checkout main
           git reset --hard origin/main
 
       - name: Set up Python
+        if: ${{ steps.day.outputs.allowed == 'true' }}
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Install lesson generation dependencies
+        if: ${{ steps.day.outputs.allowed == 'true' }}
         run: pip install -r requirements-instagram.txt
 
       - name: Prepare next sequential lesson
-        if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.lesson_number == '') }}
+        if: ${{ steps.day.outputs.allowed == 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.lesson_number == '')) }}
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENAI_MODEL: ${{ vars.OPENAI_MODEL || 'gpt-5-mini' }}
-          OPENAI_IMAGE_MODEL: gpt-image-1.5
+          OPENAI_IMAGE_MODEL: ${{ vars.OPENAI_IMAGE_MODEL || 'gpt-image-2.5-flare' }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           NEXT_LESSON=$(python -c 'import json; print(int(json.load(open("instagram/publish_state.json"))["last_published_lesson"]) + 1)')
@@ -69,6 +89,7 @@ jobs:
           fi
 
       - name: Commit refreshed/generated lesson
+        if: ${{ steps.day.outputs.allowed == 'true' }}
         run: |
           git config user.name "actions-user"
           git config user.email "actions@users.noreply.github.com"
@@ -82,13 +103,13 @@ jobs:
           fi
 
       - name: Wait for generated images on GitHub Pages
-        if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.lesson_number == '') }}
+        if: ${{ steps.day.outputs.allowed == 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.lesson_number == '')) }}
         run: |
           echo "Giving GitHub Pages time to start deployment. The resilient publisher will then verify every slide before contacting Instagram."
           sleep 180
 
       - name: Publish specific lesson manually
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.lesson_number != '' }}
+        if: ${{ steps.day.outputs.allowed == 'true' && !inputs.prepare_only && (github.event_name == 'workflow_dispatch' && inputs.lesson_number != '') }}
         env:
           INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
           INSTAGRAM_USER_ID: ${{ secrets.INSTAGRAM_USER_ID }}
@@ -96,14 +117,14 @@ jobs:
         run: python scripts/publish_specific_instagram.py
 
       - name: Publish next sequential lesson
-        if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.lesson_number == '') }}
+        if: ${{ steps.day.outputs.allowed == 'true' && !inputs.prepare_only && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.lesson_number == '')) }}
         env:
           INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
           INSTAGRAM_USER_ID: ${{ secrets.INSTAGRAM_USER_ID }}
         run: python scripts/publish_instagram_resilient.py
 
       - name: Save Instagram publish state
-        if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.lesson_number == '') }}
+        if: ${{ steps.day.outputs.allowed == 'true' && !inputs.prepare_only && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.lesson_number == '')) }}
         run: |
           git config user.name "actions-user"
           git config user.email "actions@users.noreply.github.com"
