@@ -79,27 +79,33 @@ Scene: {scene}.
 Visual variation: {variation}.
 Chester County / Montgomery County Pennsylvania suburban commercial real estate character; believable East Coast architecture; natural daylight; polished professional real estate photography; strong depth; realistic materials; no people as the focal subject; no logos; no readable signs; no text; no watermarks. Vertical composition with useful negative space for headline overlays. Make this image clearly different from the other carousel images in property type, camera angle, distance, or interior/exterior viewpoint. This is an illustrative scene, not a depiction of a specific property.'''
 
+PHOTO_MODEL = None
+
 def make_photo(client,topic,scene,variation):
-    try:
-        r=client.images.generate(model=os.getenv('OPENAI_IMAGE_MODEL','gpt-image-1'),prompt=photo_prompt(topic,scene,variation),size='1024x1536',quality='medium')
-        raw=base64.b64decode(r.data[0].b64_json)
-        im=Image.open(io.BytesIO(raw)).convert('RGB')
-        ratio=max(W/im.width,H/im.height); nw,nh=int(im.width*ratio),int(im.height*ratio)
-        im=im.resize((nw,nh),Image.Resampling.LANCZOS)
-        x=(nw-W)//2; y=(nh-H)//2
-        return im.crop((x,y,x+W,y+H))
-    except Exception as e:
-        print('Image generation fallback:',e)
-        raise RuntimeError('Required commercial real estate photo generation failed; refusing to substitute generic graphics.') from e
-        im=Image.new('RGB',(W,H),(28,38,50)); d=ImageDraw.Draw(im)
-        for y in range(H):
-            shade=int(28+35*y/H); d.line((0,y,W,y),fill=(shade,shade+8,shade+18))
-        for i in range(7):
-            x=40+i*155; bh=280+(i%4)*90
-            d.rectangle((x,760-bh,x+125,1120),fill=(55+i*7,69+i*5,82+i*4))
-            for wy in range(800-bh,1080,55):
-                for wx in range(x+18,x+110,36): d.rectangle((wx,wy,wx+16,wy+24),fill=(190,168,105))
-        return im
+    global PHOTO_MODEL
+    preferred=os.getenv('OPENAI_IMAGE_MODEL','gpt-image-2.5-flare')
+    candidates=list(dict.fromkeys([PHOTO_MODEL,preferred,'gpt-image-2.5-flare','gpt-image-2.5-sunburst','gpt-image-2','gpt-image-1.5','gpt-image-1-mini']))
+    errors=[]
+    for model in filter(None,candidates):
+        try:
+            r=client.images.generate(model=model,prompt=photo_prompt(topic,scene,variation),size='1024x1536',quality='medium')
+            raw=base64.b64decode(r.data[0].b64_json)
+            im=Image.open(io.BytesIO(raw)).convert('RGB')
+            ratio=max(W/im.width,H/im.height)
+            nw,nh=round(im.width*ratio),round(im.height*ratio)
+            im=im.resize((nw,nh),Image.Resampling.LANCZOS)
+            x=(nw-W)//2; y=(nh-H)//2
+            PHOTO_MODEL=model
+            print(f'Photographic image generated using {model}',flush=True)
+            return im.crop((x,y,x+W,y+H))
+        except Exception as e:
+            status=getattr(e,'status_code',None)
+            if status in (401,429) and 'insufficient_quota' in str(e):
+                raise
+            errors.append(f'{model}: {e}')
+            print(f'Image model {model} failed: {e}',flush=True)
+    raise RuntimeError('All photographic image models failed; refusing to substitute generic graphics. '+ '; '.join(errors))
+
 
 def overlay(im,lesson,kicker,title,subtitle='',dark=155):
     d=ImageDraw.Draw(im,'RGBA')
@@ -212,7 +218,7 @@ def main():
             item['photo']=item['photo'].split('?',1)[0]+f'?v={version}'
     mf.write_text(json.dumps(old,indent=2),encoding='utf-8')
     (folder/'caption.txt').write_text(caption,encoding='utf-8')
-    (folder/'enhanced_v3.json').write_text(json.dumps({'lesson':lesson,'visual_version':3,'topic':topic,'asset_version':version,'style':'photo-led-topic-specific','profile':profile},indent=2),encoding='utf-8')
+    (folder/'enhanced_v3.json').write_text(json.dumps({'lesson':lesson,'visual_version':3,'topic':topic,'asset_version':version,'style':'photo-led-topic-specific','image_model':PHOTO_MODEL,'profile':profile},indent=2),encoding='utf-8')
     print(f'Refreshed Lesson {lesson} with topic-specific photo-led visual system v3: {version}')
 
 if __name__=='__main__': main()
