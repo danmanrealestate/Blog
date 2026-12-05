@@ -48,7 +48,9 @@ def main():
 
     topics=load_json(TOPICS_FILE)
     if not topics: raise RuntimeError("instagram_topics.json is empty")
-    previous_index=(target_lesson-9)%len(topics)
+    previous_index=target_lesson-60
+    if not 0 <= previous_index+1 < len(topics):
+        raise RuntimeError('Curriculum exhausted or lesson outside new curriculum; extend topic list before publishing.')
     GENERATOR_STATE_FILE.parent.mkdir(parents=True,exist_ok=True)
     GENERATOR_STATE_FILE.write_text(json.dumps({"last_index":previous_index,"last_lesson":target_lesson-1},indent=2),encoding="utf-8")
     print(f"Generating Lesson {target_lesson}...")
