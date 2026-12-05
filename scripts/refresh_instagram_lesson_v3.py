@@ -146,7 +146,8 @@ VISUAL RULES:
 
 Cover_hook maximum 8 words and should create curiosity, tension, risk, or a question rather than repeat the lesson title.
 Cover_subtitle maximum 13 words and should tell the viewer what they will learn.
-Caption 800-1200 characters, expanding on the lesson with a natural CTA to dmsellscre.com/investors. Exactly 15 hashtags.'''
+Caption 800-1200 characters, expanding on the lesson with a natural CTA to dmsellscre.com/investors. Exactly 15 hashtags.
+Connect the teaching point to a practical owner, landlord, buyer or seller decision. When relevant, explain when a local commercial real estate professional can help with valuation, marketing a property for sale or lease, tenant placement, or evaluating an acquisition. Keep the CTA specific to the topic and educational rather than a repetitive sales pitch. Do not promise financing, legal or tax outcomes; distinguish general education from professional advice and note that local requirements vary. Do not imply affiliation with any lender.'''
 
 def generate_copy(client,lesson,topic,profile):
     r=client.responses.create(model=os.getenv('OPENAI_MODEL','gpt-5-mini'),input=content_prompt(lesson,topic,profile))
