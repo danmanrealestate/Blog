@@ -193,7 +193,9 @@ def repair_lesson(n):
     manifest=write_lesson_files(n,topic,data,folder,False); print(json.dumps(manifest,indent=2))
 
 def generate_next_lesson():
-    topics=json.loads(TOPICS_FILE.read_text(encoding="utf-8")); st=state(); idx=(st["last_index"]+1)%len(topics); lesson=st["last_lesson"]+1; topic=topics[idx]
+    topics=json.loads(TOPICS_FILE.read_text(encoding="utf-8")); st=state(); lesson=st["last_lesson"]+1; idx=lesson-59
+    if not 0 <= idx < len(topics): raise RuntimeError("Curriculum exhausted or lesson outside new curriculum")
+    topic=topics[idx]
     data=generate(lesson,topic); folder=OUTPUT_ROOT/f"lesson-{lesson:03d}"; create_slides(lesson,topic,data,folder); manifest=write_lesson_files(lesson,topic,data,folder,True)
     STATE_FILE.parent.mkdir(parents=True,exist_ok=True); STATE_FILE.write_text(json.dumps({"last_index":idx,"last_lesson":lesson},indent=2),encoding="utf-8"); print(json.dumps(manifest,indent=2))
 
