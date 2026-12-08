@@ -24,32 +24,26 @@ def get_json(endpoint, params):
         raise
 
 def resolve_page_context():
-    """Resolve the single publishable linked Instagram account and Page token."""
-    result = get_json(
-        "me/accounts",
+    """Resolve only the explicitly authorized Facebook Page and Instagram account."""
+    expected_page_id = "108776724266352"
+    expected_ig_id = "17841417102494502"
+    page = get_json(
+        expected_page_id,
         {
-            "fields": "id,name,access_token,tasks,instagram_business_account",
+            "fields": "id,name,access_token,instagram_business_account",
             "access_token": SYSTEM_USER_ACCESS_TOKEN,
         },
     )
-    candidates = []
-    for page in result.get("data", []):
-        ig = page.get("instagram_business_account") or {}
-        ig_id = str(ig.get("id", ""))
-        tasks = page.get("tasks") or []
-        page_token = page.get("access_token")
-        if ig_id and "CREATE_CONTENT" in tasks and page_token:
-            candidates.append((page, ig_id, page_token))
-    if not candidates:
-        raise RuntimeError(
-            "Meta /me/accounts returned no Page with a linked Instagram account, "
-            "CREATE_CONTENT, and a Page Access Token."
-        )
-    if len(candidates) > 1:
-        names = ", ".join(f"{p.get('name')} -> {ig_id}" for p, ig_id, _ in candidates)
-        raise RuntimeError("Multiple publishable Instagram accounts returned: " + names)
-    page, ig_id, page_token = candidates[0]
-    print(f"Using linked Page: {page.get('name')} ({page.get('id')})")
+    ig_id = str((page.get("instagram_business_account") or {}).get("id", ""))
+    page_token = page.get("access_token")
+    if str(page.get("id", "")) != expected_page_id or ig_id != expected_ig_id:
+        raise RuntimeError("Configured Facebook Page or linked Instagram account did not match expected IDs.")
+    if not page_token:
+        raise RuntimeError("Meta did not return a Page access token. Check Page authorization.")
+    # Mask the derived credential as well as the original GitHub secret.
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        print(f"::add-mask::{page_token}")
+    print(f"Using linked Page: {page.get('name')} ({expected_page_id})")
     print(f"Using linked Instagram account: {ig_id}")
     return ig_id, page_token
 
