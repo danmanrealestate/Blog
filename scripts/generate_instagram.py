@@ -91,7 +91,7 @@ caption approximately 700-1100 characters with natural CTA to dmsellscre.com/inv
 Use short, plain slide copy. No invented market statistics, property values, vacancy rates, rents, cap rates, or loan terms. Keep claims evergreen.'''
 
 def generate(lesson,topic):
-    r=OpenAI().responses.create(model=os.getenv("OPENAI_MODEL","gpt-5-mini"),input=prompt(lesson,topic))
+    r=OpenAI().responses.create(model=(os.getenv("OPENAI_MODEL") if os.getenv("OPENAI_MODEL") not in (None, "", "gpt-5-mini") else "gpt-6-luna"),input=prompt(lesson,topic))
     data=clean_json(r.output_text)
     # Hard caps protect the layout even if the model ignores instructions.
     data["lesson_title"]=words(data.get("lesson_title"),6)
